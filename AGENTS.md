@@ -92,9 +92,17 @@ python setup.py bdist_wheel -d dist
 
 ## 7. 已知限制/边界
 
-1. **dtype**：仅 float32/float16/bfloat16——kernel dtype 分派仅实现三型模板（上游未实现双精度）；float64 等显式报错。
-2. **设备**：仅 CUDA——纯 CUDA extension，CPU 张量显式报错（上游设计）。
-3. **维度上限**：主算子 32768（log_N≤15）；12N/20N/28N/40N 分别 12288/20480/28672/40960（log_N≤10）——共享内存/寄存器预算约束；超限显式报错。
+1. **dtype**：仅 float32/float16/bfloat16——上游 v1.1.0 kernel 分派宏仅实例化三型模板
+   （csrc/fast_hadamard_transform.cpp:18-30 + 五入口 TORCH_CHECK），全 csrc 无 double 引用。
+   **根因归属=上游实现范围，非 Mars 平台限制**：Mars GPU 硬件支持 FP64，Mars 版 torch
+   真机实证 float64 GPU 张量运算正常（2026-12-24，256×256 fp64 matmul+sum 通过）；
+   如需 fp64 属功能扩展（新增 double 模板实例化），非移植/平台缺口。整数等其他 dtype 同理。
+2. **设备**：仅 CUDA——纯 CUDA extension，上游无 CPU 后端实现（TORCH_CHECK(x.is_cuda())，
+   上游设计；与平台无关）。
+3. **维度上限**：主算子 32768（log_N≤15）；12N/20N/28N/40N 分别 12288/20480/28672/40960
+   （log_N≤10）——上游 kernel 算法设计约束（单 block 共享内存/寄存器预算，TORCH_CHECK "for now"），
+   非 Mars 硬件实测边界；超限显式报错。
+   注：入口 `dim % 8 == 0` 断言位于隐式补零之后（任意用户维度可达），不构成不支持项。
 4. **20N/28N/40N autograd 反向 ≠ 真实梯度（上游 v1.1.0 缺陷，移植原样复现）**：
    基矩阵 had_20_will/had_28_will/had_40_tpal 非对称（非对称元素 300/588/1520 处），
    但接口 backward 注释假设「变换矩阵对称、转置即自身」而复用前向 kernel →

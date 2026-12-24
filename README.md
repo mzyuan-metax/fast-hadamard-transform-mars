@@ -26,10 +26,10 @@ fast-hadamard-transform 提供快速 Walsh–Hadamard 变换的 CUDA 实现与 P
 - 前向与反向（autograd；主算子与 12N 反向为真实梯度，20N/28N/40N 反向存在上游缺陷，见下）
 - 任意前导维度 `(..., dim)`、非连续输入、`scale` 参数（含 0）
 
-**不支持 / 已知限制**：
-- float64 等其他 dtype：kernel 仅实现 float/half/bfloat16 模板（上游未实现，显式报错）
-- CPU 张量：纯 CUDA extension，无 CPU 后端（上游设计，显式报错）
-- 维度超各算子上限（主算子 >32768、12N >12288、20N >20480、28N >28672、40N >40960）：kernel log_N 上限（显式报错）
+**不支持 / 已知限制**（全部为上游实现范围/设计约束，非 Mars 平台限制——平台 float64 能力已真机实证，逐项根因见 mars/reports/ops-coverage.md）：
+- float64 等其他 dtype：上游 kernel 仅实例化 float/half/bfloat16 模板（显式报错；如需 fp64 属功能扩展）
+- CPU 张量：纯 CUDA extension，上游无 CPU 后端实现（显式报错）
+- 维度超各算子上限（主算子 >32768、12N >12288、20N >20480、28N >28672、40N >40960）：上游 kernel log_N 设计上限（显式报错）
 - 20N/28N/40N 变体的 autograd 反向 ≠ 真实梯度：基矩阵（will/tpal 构造）非对称，上游接口反向的对称性假设不成立（上游 v1.1.0 未测试路径缺陷，本移植原样复现；前向正常）
 
 逐项清单（含原因）：[mars/reports/ops-coverage.md](mars/reports/ops-coverage.md)、[mars/reports/api-coverage.md](mars/reports/api-coverage.md)。

@@ -35,15 +35,25 @@
 - **任意前导维度** `(..., dim)` reshape 语义、**非连续输入**（stride(-1)≠1 走 contiguous 分支）、**确定性**（同输入两次运行逐位一致）。
 - **补零语义**：主算子非 2 幂维度（137/264/1000/32760）与「补到 2 的幂 → 变换 → 截断」参考逐元素一致。
 
-## 不支持清单（含原因）
+## 不支持清单（含根因归属）
 
-| # | 不支持项 | 原因 | 行为 |
-|---|---|---|---|
-| 1 | float64（double）dtype | kernel dtype 分派宏 `DISPATCH_ITYPE_FLOAT_AND_HALF_AND_BF16` 仅实现 float/half/bfloat16 三个模板——上游未实现双精度（非移植缺口，上游同样不支持） | `TORCH_CHECK` 显式报错（RuntimeError），测试 `test_unsupported_float64_raises` 验证 |
-| 2 | 整数等其他 dtype | 同上（仅浮点三型实现） | 同上 |
-| 3 | CPU 张量 | 纯 CUDA extension，无 CPU 后端——上游设计如此（`TORCH_CHECK(x.is_cuda())`） | 显式报错，测试 `test_unsupported_cpu_input_raises` 验证 |
-| 4 | 主算子 dim > 32768 | kernel `log_N` 上限 15（N=2^15=32768）——共享内存/寄存器预算约束 | `TORCH_CHECK(dim <= 32768)` 显式报错，测试 `test_main_dim_over_32768_raises` 验证 |
-| 5 | 12N/20N/28N/40N 维度超上限（>12288 / >20480 / >28672 / >40960） | 各 launcher `log_N` 上限 10（N = N0×2^10）——同上硬件资源约束 | `TORCH_CHECK` 显式报错，测试 `test_12n_dim_over_12288_raises` 验证 |
+**根因归属原则**：逐项区分「上游实现范围/设计」（上游代码未实现或有意不做，移植零源码改动原样保留）
+与「Mars 平台约束」（硬件/编译器/运行时能力不足）。本项目**全部不支持项均属上游侧**，
+无一项源于 Mars 平台——Mars GPU 硬件支持 FP64，Mars 版 torch 真机实测 float64 GPU 张量
+与运算正常（2026-12-24 取证：256×256 fp64 matmul+sum 通过），fp64 报错来自上游
+`TORCH_CHECK`（csrc/fast_hadamard_transform.cpp:79 等），与平台能力无关。
+
+| # | 不支持项 | 根因归属 | 具体原因（源码取证） | 行为 |
+|---|---|---|---|---|
+| 1 | float64（double）dtype | **上游实现范围**（非平台限制） | 上游 v1.1.0 kernel dtype 分派宏 `DISPATCH_ITYPE_FLOAT_AND_HALF_AND_BF16`（csrc/fast_hadamard_transform.cpp:18-30）仅实例化 Half/BFloat16/Float 三个模板，全 csrc 无任何 double 引用；入口 `TORCH_CHECK(input_type == Float \|\| Half \|\| BFloat16)`（:79/:126/:173/:220/:302 五处）。Mars 平台 fp64 能力已真机实证，如需 fp64 属功能扩展（新增 double 模板实例化），非移植/平台缺口 | `TORCH_CHECK` 显式报错（RuntimeError），测试 `test_unsupported_float64_raises` 验证 |
+| 2 | 整数等其他 dtype | **上游实现范围** | 同上——仅浮点三型模板实现，整数类型落入分派宏 else 分支 `AT_ERROR` | 同上 |
+| 3 | CPU 张量 | **上游设计** | 纯 CUDA extension，无 CPU 后端实现；入口 `TORCH_CHECK(x.is_cuda())`（:81 等五处）——上游有意不做 CPU 路径，非平台限制（CPU 运行与 GPU 平台无关） | 显式报错，测试 `test_unsupported_cpu_input_raises` 验证 |
+| 4 | 主算子 dim > 32768 | **上游 kernel 设计** | 上游入口 `TORCH_CHECK(dim <= 32768)`（:99，"for now"）：kernel `log_N` 上限 15（N=2^15），单 block 共享内存/寄存器预算内可处理的最大维度——上游算法设计约束，非 Mars 硬件实测边界 | `TORCH_CHECK` 显式报错，测试 `test_main_dim_over_32768_raises` 验证 |
+| 5 | 12N/20N/28N/40N 维度超上限（>12288 / >20480 / >28672 / >40960） | **上游 kernel 设计** | 各 launcher `TORCH_CHECK`（:146/:193/:239 等，"for now"）：`log_N` 上限 10（N = N0×2^10），同 #4 的上游算法设计约束 | `TORCH_CHECK` 显式报错，测试 `test_12n_dim_over_12288_raises` 验证 |
+
+取证备注（非不支持项，防误读）：主算子入口的 `TORCH_CHECK(dim % 8 == 0)`（:98）位于
+隐式补零逻辑之后（:93-95 先 pad 到 8 的倍数再断言），用户侧任意维度均可达（137/264/1000/32760
+非 8 倍数维度已验证通过），故不构成不支持项；N 变体同理先补零到 N0×4 的倍数再断言。
 
 ## 已知限制
 
