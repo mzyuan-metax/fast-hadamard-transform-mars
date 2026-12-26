@@ -75,6 +75,9 @@ python setup.py bdist_wheel -d dist
 
 - ✅ 移植测试套件 `mars/tests/test_hadamard_mars.py`：**115/115 通过**（2026-12-23，wheel 与仓库 HEAD 源码逐位一致，FORCE_BUILD 重建）
 - ✅ 上游测试套件 `tests/`：**51/51 通过**（同环境）
+- ✅ 全量回归重验（2026-12-26，真机校准 SDK 3.10.2.6 重验）：移植套件 115/115 + 上游套件
+  51/51 全部通过（FORCE_BUILD 全新重建 wheel，源码与 HEAD 逐位一致，GPU 经排队调度器），
+  与基线一致无回归 → [mars/reports/revalidation-3.10.2.6.md](mars/reports/revalidation-3.10.2.6.md)
 - ✅ 精度口径：前向/反向与 scipy 独立参考（Sylvester）及 Kronecker 独立参考（H_N0 表逐元素核对 kernel 表达式）在 float32/float16/bfloat16、主算子维度 1…32768 全序列（含非 2 幂补零 137/264/1000/32760）、N 变体全部精确维度一致；判据 = 上游口径（kernel 误差 < 2×原生 dtype 参考自身误差 + atol）
 - ✅ N 变体前向有效矩阵经 unit-vector 重建与 kron(H_N0, H_P) 逐位一致（误差 0）
 - ✅ 负向行为：float64/CPU/dim 超限均 TORCH_CHECK 显式报错（用例钉住）

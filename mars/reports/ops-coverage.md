@@ -45,7 +45,7 @@
 
 | # | 不支持项 | 根因归属 | 具体原因（源码取证） | 行为 |
 |---|---|---|---|---|
-| 1 | float64（double）dtype | **上游实现范围**（非平台限制） | 上游 v1.1.0 kernel dtype 分派宏 `DISPATCH_ITYPE_FLOAT_AND_HALF_AND_BF16`（csrc/fast_hadamard_transform.cpp:18-30）仅实例化 Half/BFloat16/Float 三个模板，全 csrc 无任何 double 引用；入口 `TORCH_CHECK(input_type == Float \|\| Half \|\| BFloat16)`（:79/:126/:173/:220/:302 五处）。Mars 平台 fp64 能力已真机实证，如需 fp64 属功能扩展（新增 double 模板实例化），非移植/平台缺口 | `TORCH_CHECK` 显式报错（RuntimeError），测试 `test_unsupported_float64_raises` 验证 |
+| 1 | float64（double）dtype | **上游实现范围**（非平台限制） | 上游 v1.1.0 kernel dtype 分派宏 `DISPATCH_ITYPE_FLOAT_AND_HALF_AND_BF16`（csrc/fast_hadamard_transform.cpp:18-30）仅实例化 Half/BFloat16/Float 三个模板，全 csrc 无任何 double 引用；入口 `TORCH_CHECK(input_type == Float \|\| Half \|\| BFloat16)`（:79/:126/:173/:220/:267 五处）。Mars 平台 fp64 能力已真机实证，如需 fp64 属功能扩展（新增 double 模板实例化），非移植/平台缺口 | `TORCH_CHECK` 显式报错（RuntimeError），测试 `test_unsupported_float64_raises` 验证 |
 | 2 | 整数等其他 dtype | **上游实现范围** | 同上——仅浮点三型模板实现，整数类型落入分派宏 else 分支 `AT_ERROR` | 同上 |
 | 3 | CPU 张量 | **上游设计** | 纯 CUDA extension，无 CPU 后端实现；入口 `TORCH_CHECK(x.is_cuda())`（:81 等五处）——上游有意不做 CPU 路径，非平台限制（CPU 运行与 GPU 平台无关） | 显式报错，测试 `test_unsupported_cpu_input_raises` 验证 |
 | 4 | 主算子 dim > 32768 | **上游 kernel 设计** | 上游入口 `TORCH_CHECK(dim <= 32768)`（:99，"for now"）：kernel `log_N` 上限 15（N=2^15），单 block 共享内存/寄存器预算内可处理的最大维度——上游算法设计约束，非 Mars 硬件实测边界 | `TORCH_CHECK` 显式报错，测试 `test_main_dim_over_32768_raises` 验证 |
