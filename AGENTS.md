@@ -20,7 +20,9 @@ cu-bridge (`nvcc`→`cucc`→`htcc`), which translates the nvcc-only flags (`--e
 
 ## 2. 迁移规则与工具
 
-- **零源码适配**：csrc/ 与 fast_hadamard_transform/ 与上游逐位一致（移植不改源码）；
+- **零源码适配**：csrc/ 与 fast_hadamard_transform/ 与 vendoring 基线上游 master `e7706fa`
+  （v1.1.0 + 上游 CI 兼容提交 `29c652e`/`e7706fa`，仅涉及 `csrc/fast_hadamard_transform.cpp`
+  的 DeviceGuard torch 版本门控）逐位一致；本仓零改动（vendoring 后无提交触碰受保护面）；
   nvcc 专属 flag 由 cu-bridge 在编译期翻译（`--expt-relaxed-constexpr`、`--use_fast_math`、
   `-gencode arch=compute_75/80/87`、`--threads`）。
 - **构建开关**：`FAST_HADAMARD_TRANSFORM_FORCE_BUILD=TRUE`——离线必须（否则 setup.py
